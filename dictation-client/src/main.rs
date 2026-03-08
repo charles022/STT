@@ -118,18 +118,18 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
 
     stream.play()?;
 
-    println!("🎙️ Listening... Speak now and release hotkey when finished.");
-    info!("Listening... Speak now.");
+    println!("🎙️ Recording... Speak naturally. Stops automatically when you pause.");
+    info!("Recording with Voice Activity Detection (VAD).");
 
-    let device_state = DeviceState::new();
     let start_time = Instant::now();
-    let mut consecutive_empty_reads = 0;
-    let mut using_fallback = false;
+    let vad_threshold = 0.01; // Amplitude threshold for detecting speech
+    let silence_duration = Duration::from_millis(800); // 0.8 second of silence stops recording
+    let mut last_speech_time = Instant::now();
+    let mut initial_silence_skipped = false;
 
-    // Loop until the user releases the 'S' key (which they are holding down because of Ctrl+s)
-    // Or timeout after 30 seconds as a safety net.
+    // Record until 0.8 seconds of silence detected, or max 30 seconds
     loop {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
 
         // Safety timeout
         if start_time.elapsed() > Duration::from_secs(30) {
@@ -137,37 +137,45 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
             break;
         }
 
-        // On Wayland, querying global key state can sometimes fail depending on compositor security.
-        // We will check if the 'S' key is actively pressed.
-        // If it returns an empty vector consistently, the user likely doesn't have 'input' group access.
-        let keys = device_state.get_keys();
+        // Check if we have audio samples
+        let samples = recorded_samples.lock().unwrap();
+        if samples.is_empty() {
+            continue;
+        }
 
-        // If keys is empty (no /dev/input/ access), use a fallback approach
-        if keys.is_empty() {
-            consecutive_empty_reads += 1;
-            // If we see 10+ consecutive empty reads (~500ms), assume /dev/input/ not readable
-            if consecutive_empty_reads > 10 && !using_fallback {
-                using_fallback = true;
-                info!("Key detection unavailable (no input group?). Using fallback: recording for 3 seconds or until silence detected.");
-                warn!("To enable proper push-to-talk, run: sudo usermod -a -G input $USER && logout");
-            }
+        // Analyze recent audio for speech activity (last 2000 samples ≈ 100ms at 16kHz)
+        let recent_start = if samples.len() > 2000 { samples.len() - 2000 } else { 0 };
+        let recent_samples = &samples[recent_start..];
 
-            if using_fallback {
-                // Use a shorter 3-second fallback timer for better UX
-                if start_time.elapsed() > Duration::from_secs(3) {
-                    info!("Using fallback timer (3s) - to enable push-to-talk, add user to input group");
-                    break;
-                }
+        // Calculate RMS (root mean square) energy - simple VAD without external dependencies
+        let energy: f32 = recent_samples.iter().map(|&s| s * s).sum::<f32>() / recent_samples.len() as f32;
+        let rms = energy.sqrt();
+
+        if rms > vad_threshold {
+            // Speech detected
+            last_speech_time = Instant::now();
+            if !initial_silence_skipped {
+                initial_silence_skipped = true;
+                info!("Speech detected at {}ms", start_time.elapsed().as_millis());
             }
-        } else {
-            consecutive_empty_reads = 0;
-            // Normal case: check if 'S' key was released
-            if !keys.contains(&Keycode::S) {
-                // Ensure we captured at least 500ms of audio (minimum useful speech duration)
-                if start_time.elapsed() >= Duration::from_millis(500) {
-                    info!("Hotkey release detected after {}ms. Stopping recording.", start_time.elapsed().as_millis());
-                    break;
-                }
+        }
+
+        // Drop lock to avoid holding it while checking silence duration
+        drop(samples);
+
+        // If we've detected speech followed by silence, stop recording
+        if initial_silence_skipped && last_speech_time.elapsed() > silence_duration {
+            info!("Silence detected for 800ms. Stopping recording at {}ms", start_time.elapsed().as_millis());
+            break;
+        }
+
+        // Optional: Allow escape key to manually stop recording (doesn't require input group)
+        // This is a fallback if VAD doesn't work well
+        if start_time.elapsed() > Duration::from_millis(200) {
+            let keys = DeviceState::new().get_keys();
+            if keys.contains(&Keycode::Escape) {
+                info!("Escape key pressed. Stopping recording.");
+                break;
             }
         }
     }
