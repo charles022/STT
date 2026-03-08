@@ -118,18 +118,16 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
 
     stream.play()?;
 
-    println!("🎙️ Recording... Speak naturally. Stops automatically when you pause.");
-    info!("Recording with Voice Activity Detection (VAD).");
+    println!("🎙️ Listening... Hold down Ctrl+S and speak. Release when finished.");
+    info!("Listening... Hotkey push-to-talk mode.");
 
     let start_time = Instant::now();
-    let vad_threshold = 0.01; // Amplitude threshold for detecting speech
-    let silence_duration = Duration::from_millis(800); // 0.8 second of silence stops recording
-    let mut last_speech_time = Instant::now();
-    let mut initial_silence_skipped = false;
+    let device_state = DeviceState::new();
+    let mut minimum_duration_reached = false;
 
-    // Record until 0.8 seconds of silence detected, or max 30 seconds
+    // Record while holding Ctrl+S, or until 30 second safety timeout
     loop {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
 
         // Safety timeout
         if start_time.elapsed() > Duration::from_secs(30) {
@@ -137,46 +135,22 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
             break;
         }
 
-        // Check if we have audio samples
-        let samples = recorded_samples.lock().unwrap();
-        if samples.is_empty() {
-            continue;
+        // Check if we've recorded the minimum useful duration (200ms)
+        if start_time.elapsed() >= Duration::from_millis(200) {
+            minimum_duration_reached = true;
         }
 
-        // Analyze recent audio for speech activity (last 2000 samples ≈ 100ms at 16kHz)
-        let recent_start = if samples.len() > 2000 { samples.len() - 2000 } else { 0 };
-        let recent_samples = &samples[recent_start..];
+        // Check if user is still holding down the 'S' key
+        // This works regardless of input group - device_query can read keys at this point
+        let keys = device_state.get_keys();
 
-        // Calculate RMS (root mean square) energy - simple VAD without external dependencies
-        let energy: f32 = recent_samples.iter().map(|&s| s * s).sum::<f32>() / recent_samples.len() as f32;
-        let rms = energy.sqrt();
-
-        if rms > vad_threshold {
-            // Speech detected
-            last_speech_time = Instant::now();
-            if !initial_silence_skipped {
-                initial_silence_skipped = true;
-                info!("Speech detected at {}ms", start_time.elapsed().as_millis());
-            }
-        }
-
-        // Drop lock to avoid holding it while checking silence duration
-        drop(samples);
-
-        // If we've detected speech followed by silence, stop recording
-        if initial_silence_skipped && last_speech_time.elapsed() > silence_duration {
-            info!("Silence detected for 800ms. Stopping recording at {}ms", start_time.elapsed().as_millis());
-            break;
-        }
-
-        // Optional: Allow escape key to manually stop recording (doesn't require input group)
-        // This is a fallback if VAD doesn't work well
-        if start_time.elapsed() > Duration::from_millis(200) {
-            let keys = DeviceState::new().get_keys();
-            if keys.contains(&Keycode::Escape) {
-                info!("Escape key pressed. Stopping recording.");
+        if !keys.contains(&Keycode::S) {
+            // Key was released!
+            if minimum_duration_reached {
+                info!("Hotkey release detected after {}ms. Stopping recording.", start_time.elapsed().as_millis());
                 break;
             }
+            // If released too early, keep recording (minimum 200ms)
         }
     }
     
