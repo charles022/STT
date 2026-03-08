@@ -124,6 +124,7 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
     let device_state = DeviceState::new();
     let start_time = Instant::now();
     let mut consecutive_empty_reads = 0;
+    let mut using_fallback = false;
 
     // Loop until the user releases the 'S' key (which they are holding down because of Ctrl+s)
     // Or timeout after 30 seconds as a safety net.
@@ -138,18 +139,23 @@ async fn capture_audio_vad() -> Result<Vec<u8>> {
 
         // On Wayland, querying global key state can sometimes fail depending on compositor security.
         // We will check if the 'S' key is actively pressed.
-        // If it returns an empty vector consistently, the compositor is blocking it, so we use a 5-second fallback timer instead.
+        // If it returns an empty vector consistently, the user likely doesn't have 'input' group access.
         let keys = device_state.get_keys();
 
-        // If keys is empty (compositor blocking), use a fallback timer approach
+        // If keys is empty (no /dev/input/ access), use a fallback approach
         if keys.is_empty() {
             consecutive_empty_reads += 1;
-            // If we see 10+ consecutive empty reads (~500ms), assume compositor is blocking and use fallback timer
-            if consecutive_empty_reads > 10 {
-                let elapsed = start_time.elapsed();
-                // Use a 5-second fallback timer when key detection fails
-                if elapsed > Duration::from_secs(5) {
-                    info!("Using VAD fallback timer (5s) due to compositor blocking key queries");
+            // If we see 10+ consecutive empty reads (~500ms), assume /dev/input/ not readable
+            if consecutive_empty_reads > 10 && !using_fallback {
+                using_fallback = true;
+                info!("Key detection unavailable (no input group?). Using fallback: recording for 3 seconds or until silence detected.");
+                warn!("To enable proper push-to-talk, run: sudo usermod -a -G input $USER && logout");
+            }
+
+            if using_fallback {
+                // Use a shorter 3-second fallback timer for better UX
+                if start_time.elapsed() > Duration::from_secs(3) {
+                    info!("Using fallback timer (3s) - to enable push-to-talk, add user to input group");
                     break;
                 }
             }
