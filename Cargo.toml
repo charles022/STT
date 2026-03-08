@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = [
+    "cleanup-layer",
+    "dictation-bench", "dictation-client", "stt-server",
+]
