@@ -96,6 +96,7 @@ tail -f ~/.local/state/stt/logs/stt-server.log.*
 
 ## Docs
 
+- [Repository Layout](docs/REPO_LAYOUT.md)
 - [Getting Started](docs/guides/GETTING_STARTED.md)
 - [Fixes and Improvements](docs/guides/FIXES_AND_IMPROVEMENTS.md)
 - [Architecture Notes](docs/design/ADVANCED_ARCHITECTURE_EXTENSIONS.md)
