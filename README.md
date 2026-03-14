@@ -1,82 +1,100 @@
-# Offline Linux Dictation System (Advanced Architecture)
+# Offline Linux Dictation System
 
-This project implements a highly modular, low-latency, and offline Linux dictation experience using Rust. It features a Local ASR service, an advanced Client (with VAD and Vim integration), and a customizable LLM cleanup layer.
+Local speech-to-text for Linux with:
+
+- `stt-server` for ASR over a Unix socket
+- `dictation-client` for microphone capture, cleanup, and text injection
+- `cleanup-layer` for post-processing
+- `dictation-bench` for benchmarks
+
+## Current Supported Desktop Path
+
+The maintained desktop setup is:
+
+`Ctrl+S` -> GNOME custom keybinding -> `systemctl --user start stt-dictation-hotkey.service` -> `dictation-client`
+
+Behavior:
+
+- press `Ctrl+S` to start dictation
+- speak
+- pause briefly to stop
+- cleaned text is injected at the cursor
+
+This is the supported path for this repo right now. It is not strict release-to-stop.
 
 ## Architecture
 
-```
+```text
 Microphone
-    ↓
-Streaming audio pipeline (dictation-client)
-    ↓
-Voice activity detection (VAD)
-    ↓
-ASR engine (stt-server over Unix socket)
-    ↓
-Cleanup layer (cleanup-layer pipeline)
-    ↓
-Injection backend (Vim RPC / Wayland / X11)
-    ↓
-Active application
+  -> dictation-client
+  -> stt-server
+  -> cleanup-layer
+  -> eitype / wtype / xdotool injection
+  -> active application
 ```
 
-## Components
+## Install
 
-1. **`stt-server`**: A standalone ASR service running over a local Unix Socket. Keeps AI models loaded in memory for fast inference without paying CLI startup costs.
-2. **`dictation-client`**: Handles microphone recording, Voice Activity Detection (VAD), calls the ASR backend, pipes through the cleanup layer, and gracefully injects text into applications natively.
-3. **`cleanup-layer`**: A Rust binary that accepts raw text from stdin, processes it via regex or local LLMs (Ollama / Llama.cpp), and outputs perfectly punctuated text.
-4. **`dictation-bench`**: A latency and accuracy CLI benchmark tool.
-
-## Setup & Installation
-
-### 1. Install Workspace Binaries
-Install the complete toolchain to `~/.cargo/bin`:
+Use the setup script on Fedora GNOME:
 
 ```bash
-cargo install --path cleanup-layer
-cargo install --path dictation-bench
-cargo install --path stt-server
-cargo install --path dictation-client
+bash scripts/setup_stt_pipeline.sh
 ```
-*(Ensure `~/.cargo/bin` is in your `$PATH`)*
 
-### 2. Configure Prompts & Profiles
-The cleanup layer uses configurable prompts (`~/.config/stt/prompts/`) and global profiles (`~/.config/stt/config.toml`).
+That script:
 
-The system comes with `default`, `notes`, `email`, and `code` modes.
+- installs system dependencies
+- installs `voxtype`
+- installs the Rust binaries into `~/.cargo/bin`
+- installs `stt-server.service` and `stt-dictation-hotkey.service`
+- configures the GNOME `Ctrl+S` custom keybinding
 
-### 3. Start the ASR Service
-Start the unified ASR daemon in the background (or configure a systemd service for it):
+## Manual Build
+
 ```bash
-# Starts listening on /tmp/stt-server.sock
-stt-server &
+cargo install --path cleanup-layer --force
+cargo install --path dictation-bench --force
+cargo install --path stt-server --force
+cargo install --path dictation-client --force
 ```
 
 ## Usage
 
-Start dictating by running the dictation client.
+Desktop:
 
-### Standard Auto-Detection (Wayland/X11)
+```text
+Focus a text field -> Ctrl+S -> speak -> pause -> text appears
+```
+
+Direct:
+
 ```bash
 dictation-client --injection auto
 ```
 
-### Ultra-Low-Latency Vim Integration
-If you are currently inside a Neovim instance, you can use the direct Vim RPC connection, which instantly inserts text into the buffer bypassing the window manager entirely.
+Neovim RPC:
 
-Ensure Neovim is running with a known server socket (e.g. `NVIM_LISTEN_ADDRESS=/tmp/nvim.sock nvim`).
 ```bash
 NVIM_LISTEN_ADDRESS=/tmp/nvim.sock dictation-client --injection vim
 ```
 
-*(Tip: Map these client commands to a global desktop hotkey like ScrollLock!)*
+## Verification
 
-## Observability
+Quick checks:
 
-The `dictation-client` and `cleanup-layer` track sub-millisecond latencies for every phase (VAD, ASR, Cleanup, Injection).
-
-Check the logs natively:
 ```bash
-tail -f ~/.local/state/stt/logs/dictation-client.log
-tail -f ~/.local/state/stt/logs/cleanup-layer.log
+bash tests/verify_hotkey_service.sh
+bash tests/verify_system.sh
 ```
+
+Useful logs:
+
+```bash
+tail -f ~/.local/state/stt/logs/dictation-client.log.*
+tail -f ~/.local/state/stt/logs/stt-server.log.*
+```
+
+## Docs
+
+- [GETTING_STARTED.md](GETTING_STARTED.md)
+- [FIXES_AND_IMPROVEMENTS.md](FIXES_AND_IMPROVEMENTS.md)

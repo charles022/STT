@@ -32,8 +32,7 @@ async fn test_stt_server_with_silence_wav() {
         .spawn()
         .expect("Failed to start stt-server");
 
-    // Give the server time to start
-    sleep(Duration::from_millis(500)).await;
+    wait_for_socket(&test_socket, &mut server).await;
 
     // Test transcription request
     let result = test_transcription(&test_socket, &audio_bytes, "whisper").await;
@@ -48,9 +47,29 @@ async fn test_stt_server_with_silence_wav() {
 
     // Verify the result is not a mock response (mock would contain "Mocked" or "Fallback")
     assert!(!result.contains("Mocked"), "Got mock response: {}", result);
-    assert!(!result.contains("Fallback"), "Got fallback response: {}", result);
+    assert!(
+        !result.contains("Fallback"),
+        "Got fallback response: {}",
+        result
+    );
     assert!(!result.is_empty(), "Got empty response");
     println!("✓ stt-server successfully transcribed test WAV: {}", result);
+}
+
+async fn wait_for_socket(socket_path: &str, server: &mut std::process::Child) {
+    for _ in 0..50 {
+        if PathBuf::from(socket_path).exists() {
+            return;
+        }
+
+        if let Ok(Some(status)) = server.try_wait() {
+            panic!("stt-server exited before creating socket: {}", status);
+        }
+
+        sleep(Duration::from_millis(100)).await;
+    }
+
+    panic!("Timed out waiting for stt-server socket: {}", socket_path);
 }
 
 async fn test_transcription(socket_path: &str, audio_bytes: &[u8], engine: &str) -> String {
@@ -60,22 +79,41 @@ async fn test_transcription(socket_path: &str, audio_bytes: &[u8], engine: &str)
         .expect("Failed to connect to stt-server socket");
 
     // Create JSON request
-    let request = format!(r#"{{"engine":"{}","audio_size":{}}}"#, engine, audio_bytes.len());
+    let request = format!(
+        r#"{{"engine":"{}","audio_size":{}}}"#,
+        engine,
+        audio_bytes.len()
+    );
     let json_bytes = request.as_bytes();
 
     // Send length prefix (4 bytes, little-endian u32)
     let len_bytes = (json_bytes.len() as u32).to_le_bytes();
-    stream.write_all(&len_bytes).await.expect("Failed to write length");
-    stream.write_all(json_bytes).await.expect("Failed to write JSON");
-    stream.write_all(audio_bytes).await.expect("Failed to write audio");
+    stream
+        .write_all(&len_bytes)
+        .await
+        .expect("Failed to write length");
+    stream
+        .write_all(json_bytes)
+        .await
+        .expect("Failed to write JSON");
+    stream
+        .write_all(audio_bytes)
+        .await
+        .expect("Failed to write audio");
 
     // Read response
     let mut res_len_bytes = [0u8; 4];
-    stream.read_exact(&mut res_len_bytes).await.expect("Failed to read response length");
+    stream
+        .read_exact(&mut res_len_bytes)
+        .await
+        .expect("Failed to read response length");
     let res_len = u32::from_le_bytes(res_len_bytes) as usize;
 
     let mut res_json_bytes = vec![0u8; res_len];
-    stream.read_exact(&mut res_json_bytes).await.expect("Failed to read response JSON");
+    stream
+        .read_exact(&mut res_json_bytes)
+        .await
+        .expect("Failed to read response JSON");
 
     let response_str = String::from_utf8_lossy(&res_json_bytes);
 
@@ -107,8 +145,7 @@ fn generate_test_wav(path: &str) {
     let mut output = Vec::new();
     {
         let cursor = Cursor::new(&mut output);
-        let mut writer = hound::WavWriter::new(cursor, spec)
-            .expect("Failed to create WAV writer");
+        let mut writer = hound::WavWriter::new(cursor, spec).expect("Failed to create WAV writer");
 
         for _ in 0..num_samples {
             writer.write_sample(0.0f32).expect("Failed to write sample");

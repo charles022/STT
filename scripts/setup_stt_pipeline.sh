@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 echo "========================================"
 echo " Offline Linux Dictation System Setup "
@@ -26,10 +26,11 @@ voxtype setup --download
 echo "[3/7] Building and installing advanced Rust components..."
 # Ensure we are in the STT project root to install the workspace binaries
 cd "$(dirname "$0")/.."
-cargo install --path cleanup-layer
-cargo install --path dictation-bench
-cargo install --path stt-server
-cargo install --path dictation-client
+cargo install --path cleanup-layer --force
+cargo install --path dictation-bench --force
+cargo install --path stt-server --force
+cargo install --path dictation-client --force
+cargo install eitype --force
 
 # --- 4. Configure Prompts ---
 echo "[4/7] Creating cleanup prompts..."
@@ -81,34 +82,15 @@ cleanup_backend = "ollama"
 profile = "default"
 EOF
 
-# Disable Voxtype's built-in evdev hotkey because we use GNOME compositor keybindings
+# Disable Voxtype's built-in evdev hotkey because the live hotkey is handled by GNOME
 sed -i 's/# enabled = true/enabled = false/' ~/.config/voxtype/config.toml
 
-# --- 6. Set up Systemd Service (for stt-server backend) ---
-echo "[6/7] Setting up Systemd background service for ASR Server..."
+# --- 6. Set up Systemd Services ---
+echo "[6/7] Setting up Systemd user services..."
 mkdir -p ~/.config/systemd/user ~/.local/state/stt/logs
 
-cat << 'EOF' > ~/.config/systemd/user/stt-server.service
-[Unit]
-Description=STT Server (Local ASR daemon)
-After=network.target
-
-[Service]
-Type=simple
-Environment="PATH=/home/%u/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
-Environment="XDG_CONFIG_HOME=/home/%u/.config"
-Environment="XDG_STATE_HOME=/home/%u/.local/state"
-
-ExecStart=/home/%u/.cargo/bin/stt-server
-Restart=on-failure
-RestartSec=5
-
-StandardOutput=journal
-StandardError=journal
-
-[Install]
-WantedBy=default.target
-EOF
+cp config/stt-server.service ~/.config/systemd/user/stt-server.service
+cp config/stt-dictation-hotkey.service ~/.config/systemd/user/stt-dictation-hotkey.service
 
 systemctl --user daemon-reload
 systemctl --user enable --now stt-server.service
@@ -122,26 +104,26 @@ if [[ "$XDG_CURRENT_DESKTOP" == *"GNOME"* || "$XDG_CURRENT_DESKTOP" == *"gnome"*
     existing_bindings=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings)
     
     # Check if dictation is already in the array to avoid duplication
-    if [[ "$existing_bindings" != *"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/"* ]]; then
+    if [[ "$existing_bindings" != *"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/"* ]]; then
         if [ "$existing_bindings" = "@as []" ]; then
-            new_bindings="['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/']"
+            new_bindings="['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/']"
         else
             # Remove trailing bracket and append
-            new_bindings="${existing_bindings%]*}, '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/']"
+            new_bindings="${existing_bindings%]*}, '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/']"
         fi
         gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$new_bindings"
     fi
 
-    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/ name 'Dictation'
-    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/ command "$HOME/.cargo/bin/dictation-client --injection auto"
-    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/ binding '<Ctrl>s'
+    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/ name 'STT Dictation'
+    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/ command 'systemctl --user start stt-dictation-hotkey.service'
+    gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/ binding '<Ctrl>s'
     echo "Keyboard shortcut successfully mapped to Ctrl+s."
 else
     echo "Not running in GNOME. Skipping GNOME shortcut creation."
-    echo "Please manually map your compositor's hotkey to run: $HOME/.cargo/bin/dictation-client --injection auto"
+    echo "Please manually map your compositor's hotkey to run: systemctl --user start stt-dictation-hotkey.service"
 fi
 
 echo "========================================"
 echo " Setup Complete! "
 echo "========================================"
-echo "Try dictating right now by pressing Ctrl+s!"
+echo "Try dictating right now by pressing Ctrl+s, then pause briefly to stop."

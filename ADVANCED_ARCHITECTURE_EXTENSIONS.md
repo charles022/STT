@@ -374,9 +374,9 @@ Example:
 
 | Hotkey             | Mode           |
 | ------------------ | -------------- |
-| ScrollLock         | default        |
-| ScrollLock + Shift | email cleanup  |
-| ScrollLock + Alt   | code dictation |
+| Ctrl+S             | default        |
+| Ctrl+Shift+S       | email cleanup  |
+| Ctrl+Alt+S         | code dictation |
 
 ---
 
@@ -471,4 +471,3 @@ The system should remain:
 
 ```
 ```
-

@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
 use std::path::PathBuf;
+use std::process::Stdio;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 use tracing::{error, info, warn};
-use std::process::Stdio;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about = "Local ASR Service Mode Server")]
@@ -33,7 +33,11 @@ fn setup_logging() -> Result<()> {
         PathBuf::from(xdg_state).join("stt").join("logs")
     } else {
         let home = env::var("HOME").expect("HOME environment variable not set");
-        PathBuf::from(home).join(".local").join("state").join("stt").join("logs")
+        PathBuf::from(home)
+            .join(".local")
+            .join("state")
+            .join("stt")
+            .join("logs")
     };
 
     fs::create_dir_all(&state_dir)?;
@@ -62,7 +66,10 @@ async fn handle_client(mut stream: UnixStream) -> Result<()> {
     let mut audio_buf = vec![0u8; req.audio_size];
     stream.read_exact(&mut audio_buf).await?;
 
-    info!("Received transcription request for engine: {}, audio size: {} bytes", req.engine, req.audio_size);
+    info!(
+        "Received transcription request for engine: {}, audio size: {} bytes",
+        req.engine, req.audio_size
+    );
 
     // Write audio to a temporary file with .wav extension so voxtype can identify the format
     // Note: In a production embedded-ASR server, we would load the ML model into memory here instead.
@@ -88,17 +95,21 @@ async fn handle_client(mut stream: UnixStream) -> Result<()> {
             if let Ok(res) = child.wait_with_output().await {
                 if res.status.success() {
                     let full_out = String::from_utf8_lossy(&res.stdout);
-                    // Extract only the actual transcript. Voxtype's C-bindings print verbose logs to stdout 
+                    // Extract only the actual transcript. Voxtype's C-bindings print verbose logs to stdout
                     // like "Loading audio file... Resampling...". The actual text is always the very last line.
                     full_out.lines().last().unwrap_or("").trim().to_string()
                 } else {
-                    warn!("Voxtype CLI fallback failed: {}", String::from_utf8_lossy(&res.stderr));
-                    "Fallback Mock ASR Transcript: Please configure local embedded ML engine".to_string()
+                    warn!(
+                        "Voxtype CLI fallback failed: {}",
+                        String::from_utf8_lossy(&res.stderr)
+                    );
+                    "Fallback Mock ASR Transcript: Please configure local embedded ML engine"
+                        .to_string()
                 }
             } else {
                 "Fallback Mock ASR Transcript".to_string()
             }
-        },
+        }
         Err(_) => {
             warn!("Could not run Voxtype CLI. Using mock ASR response.");
             "Mocked transcription from local ASR service.".to_string()
@@ -107,7 +118,7 @@ async fn handle_client(mut stream: UnixStream) -> Result<()> {
 
     let response = TranscribeResponse { text };
     let res_json = serde_json::to_vec(&response)?;
-    
+
     // Send response length then data
     let res_len = (res_json.len() as u32).to_le_bytes();
     stream.write_all(&res_len).await?;

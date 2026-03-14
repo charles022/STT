@@ -19,7 +19,7 @@ enum Commands {
         /// Backend to test
         #[arg(short, long, default_value = "rule-based")]
         backend: String,
-        
+
         /// Profile to test
         #[arg(short, long, default_value = "default")]
         profile: String,
@@ -29,7 +29,7 @@ enum Commands {
         /// Engine to test (e.g. parakeet, moonshine, whisper)
         #[arg(short, long)]
         engine: String,
-        
+
         /// Absolute path to an audio file for testing
         #[arg(short, long)]
         audio_file: String,
@@ -68,27 +68,27 @@ fn calculate_accuracy(expected: &str, actual: &str) -> f64 {
 fn run_cleanup_benchmark(backend: &str, profile: &str) -> Result<()> {
     // Assuming cleanup-layer is installed in PATH
     let bin_path = "cleanup-layer";
-    
+
     let test_cases = vec![
         (
             "uh create a new cargo workspace for the project",
-            "Create a new cargo workspace for the project."
+            "Create a new cargo workspace for the project.",
         ),
         (
             "like add a btree map from string to vec of usize",
-            "Add a btree map from string to vec of usize."
+            "Add a btree map from string to vec of usize.",
         ),
         (
             "basically run sudo systemctl restart podman",
-            "Run sudo systemctl restart podman."
+            "Run sudo systemctl restart podman.",
         ),
         (
             "this function should return result angle bracket t comma e angle bracket",
-            "This function should return result angle bracket t comma e angle bracket."
+            "This function should return result angle bracket t comma e angle bracket.",
         ),
         (
             "open parenthesis ampersand self close parenthesis arrow impl iterator",
-            "Open parenthesis ampersand self close parenthesis arrow impl iterator."
+            "Open parenthesis ampersand self close parenthesis arrow impl iterator.",
         ),
     ];
 
@@ -111,7 +111,9 @@ fn run_cleanup_benchmark(backend: &str, profile: &str) -> Result<()> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .context("Failed to spawn cleanup process. Ensure `cleanup-layer` is installed in PATH.")?;
+            .context(
+                "Failed to spawn cleanup process. Ensure `cleanup-layer` is installed in PATH.",
+            )?;
 
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(raw.as_bytes())?;
@@ -121,7 +123,11 @@ fn run_cleanup_benchmark(backend: &str, profile: &str) -> Result<()> {
         let duration = start.elapsed();
 
         if !output.status.success() {
-            eprintln!("Error processing phrase {}: {}", i, String::from_utf8_lossy(&output.stderr));
+            eprintln!(
+                "Error processing phrase {}: {}",
+                i,
+                String::from_utf8_lossy(&output.stderr)
+            );
             continue;
         }
 
@@ -146,7 +152,8 @@ fn run_cleanup_benchmark(backend: &str, profile: &str) -> Result<()> {
     let median = latencies[latencies.len() / 2];
     let p95 = latencies[(latencies.len() as f64 * 0.95) as usize];
 
-    let avg_accuracy: f64 = results.iter().map(|r| r.accuracy_percent).sum::<f64>() / results.len() as f64;
+    let avg_accuracy: f64 =
+        results.iter().map(|r| r.accuracy_percent).sum::<f64>() / results.len() as f64;
 
     println!("\nSummary:");
     println!("Median Cleanup Overhead: {} ms", median);
@@ -160,7 +167,7 @@ fn run_asr_benchmark(engine: &str, audio_file: &str) -> Result<()> {
     // Note: Assuming `voxtype` provides an offline CLI testing capability for engines
     // e.g., `voxtype transcribe --engine parakeet audio.wav`
     // If not, we will mock the command for the user to replace with actual ASR calling logic
-    
+
     println!("Benchmarking ASR Engine");
     println!("Engine: {}, Audio: {}", engine, audio_file);
     println!("--------------------------------------------------");
@@ -196,7 +203,6 @@ fn run_asr_benchmark(engine: &str, audio_file: &str) -> Result<()> {
     Ok(())
 }
 
-
 fn run_interactive_benchmark() -> Result<()> {
     let test_phrases = vec![
         "create a new cargo workspace for the project",
@@ -225,7 +231,7 @@ fn run_interactive_benchmark() -> Result<()> {
         println!("Dictate now. Press Enter when transcription appears:");
         let mut actual = String::new();
         io::stdin().read_line(&mut actual)?;
-        
+
         let duration = start.elapsed();
         let actual_trim = actual.trim();
         let accuracy = calculate_accuracy(expected, actual_trim);

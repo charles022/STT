@@ -1,279 +1,145 @@
-# Getting Started with STT Dictation System
+# Getting Started with the STT Dictation System
 
-## ✅ Ready to Use NOW - No Setup Required!
+## Ready to Use
 
-Your system is fully functional. Just press **Ctrl+S** and start speaking.
+On this GNOME setup, the live path is:
 
----
+`Ctrl+S` -> `systemctl --user start stt-dictation-hotkey.service` -> `dictation-client --injection auto`
 
-## How to Use
+Usage is:
 
-### **Standard Usage: Press Ctrl+S**
+1. Focus a normal text field.
+2. Press `Ctrl+S`.
+3. Speak naturally.
+4. Pause briefly to let recording stop automatically.
+5. Cleaned text is injected at the cursor.
 
-1. **Press Ctrl+S** to start recording
-2. **Speak naturally** - the system listens for your voice
-3. **Pause for ~1 second** - recording stops automatically
-4. 🎉 **Text appears** in your active window (Vim, browser, terminal, etc.)
+This is currently press-to-start with pause-to-stop. It is not strict release-to-stop.
 
-That's it! No setup needed.
+## Quick Checks
 
----
+Check the backend service:
 
-## How It Works
-
-The system uses **Voice Activity Detection (VAD)** - it listens for when you stop speaking:
-
-```
-Ctrl+S → [You speak] → [Pause 0.8s] → Auto-stop → Transcribe → Text injected
-```
-
-**No permission changes required!** This works for any user on any Linux system.
-
----
-
-## Quick Test
-
-### Test 1: See it in action
 ```bash
-# Open a text editor first, then:
-dictation-client --injection auto
-
-# Speak: "Hello world"
-# Wait for auto-stop (after 0.8s silence)
-# Text should appear in your editor
+systemctl --user status stt-server
 ```
 
-### Test 2: Watch the logs
+Check the GNOME hotkey binding:
+
 ```bash
-# Terminal 1: Watch logs
-tail -f ~/.local/state/stt/logs/dictation-client.log
-
-# Terminal 2: Run dictation
-dictation-client --injection auto
-# Speak something
+gsettings list-recursively \
+  org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/stt-dictation/
 ```
 
-You'll see:
-```
-Speech detected at 250ms
-Silence detected for 800ms. Stopping recording at 3400ms
-```
+You should see:
 
-### Test 3: Use Escape key fallback
+- `binding '<Ctrl>s'`
+- `command 'systemctl --user start stt-dictation-hotkey.service'`
+
+Check the hotkey launcher path end to end:
+
 ```bash
-dictation-client --injection auto
-# Speak something (don't wait for auto-stop)
-# Press Escape to manually stop recording
+bash tests/verify_hotkey_service.sh
 ```
 
----
+Run the broader system verification:
 
-## Features
-
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Voice Activity Detection | ✅ | Detects speech & silence automatically |
-| Ctrl+S Hotkey | ✅ | Configured in GNOME |
-| Auto-stop on silence | ✅ | Waits 0.8s silence |
-| Escape key manual stop | ✅ | Press Escape to force stop |
-| Cleanup (grammar) | ✅ | Removes "um", "uh", fixes punctuation |
-| Text injection | ✅ | Works in Vim, browser, terminal, IDE |
-| Background service | ✅ | stt-server runs automatically |
-| Logging | ✅ | Check `~/.local/state/stt/logs/` |
-
----
-
-## Real-World Examples
-
-### **Example 1: Vim**
-```vim
-:q  " Press Ctrl+S here instead to dictate
-hello world  " ← Appears automatically after pause
+```bash
+bash tests/verify_system.sh
 ```
 
-### **Example 2: Browser Search**
-```
-Google search box → Click → Ctrl+S → Dictate → Auto-stops → Results appear
+## Manual Testing
+
+Start dictation without the GNOME shortcut:
+
+```bash
+systemctl --user start stt-dictation-hotkey.service
 ```
 
-### **Example 3: Email**
-```
-Gmail compose → Click body → Ctrl+S → Dictate email body → Auto-stops
+Watch dictation logs:
+
+```bash
+tail -f ~/.local/state/stt/logs/dictation-client.log.*
 ```
 
-### **Example 4: Code Comments**
-```python
-def my_function():
-    Ctrl+S → "add all positive integers from list" → Auto-stops
-    # Add all positive integers from list
-    return sum(x for x in my_list if x > 0)
-```
+Watch backend logs:
 
----
+```bash
+tail -f ~/.local/state/stt/logs/stt-server.log.*
+```
 
 ## Troubleshooting
 
-### "Ctrl+S doesn't work"
+### `Ctrl+S` does nothing
 
-**Check 1: Is stt-server running?**
+Verify the custom keybinding exists:
+
 ```bash
-systemctl --user status stt-server
-# Should show: active (running)
+gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings
 ```
 
-**Check 2: Is GNOME hotkey configured?**
+Verify the launcher service is installed:
+
 ```bash
-gsettings get org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dictation/ binding
-# Should show: '<Ctrl>s'
+systemctl --user cat stt-dictation-hotkey.service
 ```
 
-**Check 3: Test manually**
+Try launching the same path manually:
+
 ```bash
-dictation-client --injection auto
-# If this works, Ctrl+S should too
+systemctl --user start stt-dictation-hotkey.service
 ```
 
-### "Text doesn't appear"
+### Recording starts but text never appears
 
-**Check audio injection tools:**
+Check recent dictation logs:
+
 ```bash
-which wtype eitype wl-copy
-# All should be found
+tail -n 50 ~/.local/state/stt/logs/dictation-client.log.*
 ```
 
-**Check the logs:**
+Look for:
+
+- `Starting audio capture...`
+- `Dictation pipeline finished`
+- `Injected: ...`
+
+If audio and transcription work but injection fails, verify the local typing tools are present:
+
 ```bash
-tail ~/.local/state/stt/logs/dictation-client.log
-# Look for error messages
+which eitype wtype
 ```
 
-**Try manual injection:**
+On GNOME Wayland, `eitype` is the preferred injection path. `wtype` is kept as a fallback.
+
+### Recording does not stop
+
+This setup primarily stops on trailing silence. Pause clearly for about a second after speaking.
+
+If needed, inspect the live journal for the hotkey-triggered service:
+
 ```bash
-# In active terminal window, run:
-echo "test" | wtype
-# If "test" appears, injection works
+journalctl --user -u stt-dictation-hotkey.service --since '5 minutes ago' --no-pager
 ```
 
-### "VAD doesn't detect my speech"
+## Architecture
 
-**Solution 1: Speak louder**
-- Increase microphone volume
-- Speak clearly and directly at microphone
+The maintained flow is:
 
-**Solution 2: Use Escape key**
-```bash
-dictation-client --injection auto
-# Speak (VAD might miss quiet speech)
-# Press Escape to force-stop manually
+```text
+Ctrl+S
+  -> GNOME custom keybinding
+  -> systemd --user start stt-dictation-hotkey.service
+  -> dictation-client
+  -> stt-server
+  -> cleanup-layer
+  -> eitype / wtype injection
 ```
 
-**Solution 3: Check microphone**
-```bash
-arecord -l  # List audio devices
-arecord -d 5 /tmp/test.wav  # Record 5 seconds
-```
+`stt-server` still uses `voxtype` for ASR. The hotkey and cursor-injection path no longer depends on the old GNOME extension or `voxtype` daemon bridge.
 
-### "Recording cuts off too early"
+## Notes
 
-The system waits 0.8 seconds of silence before stopping. Make sure you:
-- Pause fully between sentences
-- Allow 1+ second pause at end
-
----
-
-## Advanced Options
-
-### **Different profiles/modes:**
-```bash
-# Fast mode (Moonshine engine)
-dictation-client --engine moonshine --injection auto
-
-# Balanced mode (Whisper - default)
-dictation-client --engine whisper --injection auto
-
-# No cleanup (raw ASR output)
-dictation-client --cleanup-backend rule-based --injection auto
-```
-
-### **Vim/Neovim RPC mode** (lowest latency)
-```bash
-NVIM_LISTEN_ADDRESS=/tmp/nvim.sock dictation-client --injection vim
-# Inserts text directly into Neovim buffer, no window manager overhead
-```
-
----
-
-## System Status
-
-```
-✓ stt-server     Running (background daemon)
-✓ cleanup-layer  Installed & working
-✓ dictation-client Installed & working
-✓ Hotkey         Ctrl+S configured
-✓ VAD            Enabled (speech detection)
-✓ Logging        Enabled
-```
-
----
-
-## How It All Works Together
-
-```
-┌─────────────────────────────────────────────────────┐
-│                  Your Computer                      │
-├─────────────────────────────────────────────────────┤
-│                                                     │
-│  You press Ctrl+S                                  │
-│  ↓                                                  │
-│  GNOME intercepts (hotkey handler)                 │
-│  ↓                                                  │
-│  Runs: dictation-client --injection auto           │
-│  ├─ Listens to microphone                          │
-│  ├─ Uses VAD to detect speech/silence              │
-│  ├─ Sends audio to stt-server (Unix socket)        │
-│  │  ├─ stt-server calls voxtype                    │
-│  │  ├─ voxtype uses Whisper ASR                    │
-│  │  └─ Returns: "hello world"                      │
-│  ├─ Pipes through cleanup-layer                    │
-│  │  ├─ Removes fillers ("um", "uh")                │
-│  │  ├─ Fixes punctuation                           │
-│  │  └─ Returns: "Hello world."                     │
-│  ├─ Uses wtype to inject text into window          │
-│  └─ Text appears in active application             │
-│                                                     │
-│  Total latency: ~1.7 seconds                       │
-│  (Mostly from Whisper model processing)            │
-│                                                     │
-└─────────────────────────────────────────────────────┘
-```
-
----
-
-## Next Steps
-
-1. **Try it now:**
-   ```bash
-   dictation-client --injection auto
-   # Speak: "test one two three"
-   # Wait for stop
-   # Text appears!
-   ```
-
-2. **Use with Ctrl+S:**
-   - Press Ctrl+S in any app
-   - Dictate
-   - Release or pause (auto-stops)
-   - Enjoy! 🎤
-
-3. **Check logs for debugging:**
-   ```bash
-   tail -f ~/.local/state/stt/logs/dictation-client.log
-   ```
-
----
-
-## That's It!
-
-No sudo, no permission changes, no complex setup.
-
-**Just press Ctrl+S and speak. Enjoy! 🚀**
+- The working setup is GNOME-specific because the hotkey is configured through GNOME custom keybindings.
+- `stt-dictation-hotkey.service` is a user service, not a system service.
+- The live injection path avoids the clipboard unless every direct injection method fails.

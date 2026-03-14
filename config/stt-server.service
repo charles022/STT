@@ -1,0 +1,17 @@
+[Unit]
+Description=STT Server (Local ASR daemon)
+After=network.target
+
+[Service]
+Type=simple
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+Environment=XDG_CONFIG_HOME=%h/.config
+Environment=XDG_STATE_HOME=%h/.local/state
+ExecStart=%h/.cargo/bin/stt-server
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

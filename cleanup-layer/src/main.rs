@@ -72,9 +72,12 @@ fn setup_logging() -> Result<()> {
         PathBuf::from(xdg_state).join("stt").join("logs")
     } else {
         let home = env::var("HOME").expect("HOME environment variable not set");
-        PathBuf::from(home).join(".local").join("state").join("stt").join("logs")
-    }
-    ;
+        PathBuf::from(home)
+            .join(".local")
+            .join("state")
+            .join("stt")
+            .join("logs")
+    };
 
     fs::create_dir_all(&state_dir)?;
 
@@ -107,7 +110,7 @@ fn apply_rule_based_cleanup(text: &str, profile: &str) -> String {
         if let Some(first) = chars.next() {
             cleaned = first.to_uppercase().collect::<String>() + chars.as_str();
         }
-        
+
         if !cleaned.ends_with('.') && !cleaned.ends_with('!') && !cleaned.ends_with('?') {
             cleaned.push('.');
         }
@@ -116,29 +119,31 @@ fn apply_rule_based_cleanup(text: &str, profile: &str) -> String {
     cleaned
 }
 
-fn apply_llm_cleanup(text: &str, prompt: &str, backend: Backend, model: &str, timeout_ms: u64) -> Result<String> {
+fn apply_llm_cleanup(
+    text: &str,
+    prompt: &str,
+    backend: Backend,
+    model: &str,
+    timeout_ms: u64,
+) -> Result<String> {
     let full_prompt = format!("{}\n\nText:\n{}", prompt, text);
     let timeout = Duration::from_millis(timeout_ms);
 
     let mut child = match backend {
-        Backend::Ollama => {
-            Command::new("ollama")
-                .arg("run")
-                .arg(model)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .context("Failed to spawn ollama")?
-        },
-        Backend::LlamaCpp => {
-            Command::new("cleanup-llm")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .context("Failed to spawn cleanup-llm")?
-        },
+        Backend::Ollama => Command::new("ollama")
+            .arg("run")
+            .arg(model)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("Failed to spawn ollama")?,
+        Backend::LlamaCpp => Command::new("cleanup-llm")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("Failed to spawn cleanup-llm")?,
         _ => unreachable!(),
     };
 
@@ -159,13 +164,19 @@ fn apply_llm_cleanup(text: &str, prompt: &str, backend: Backend, model: &str, ti
                 if let Some(mut err) = child.stderr.take() {
                     err.read_to_end(&mut stderr)?;
                 }
-                Err(anyhow::anyhow!("LLM command failed: {}", String::from_utf8_lossy(&stderr)))
+                Err(anyhow::anyhow!(
+                    "LLM command failed: {}",
+                    String::from_utf8_lossy(&stderr)
+                ))
             }
         }
         None => {
             child.kill()?;
             child.wait()?;
-            Err(anyhow::anyhow!("LLM process timed out after {}ms", timeout_ms))
+            Err(anyhow::anyhow!(
+                "LLM process timed out after {}ms",
+                timeout_ms
+            ))
         }
     }
 }
@@ -175,7 +186,7 @@ fn main() -> Result<()> {
     let _ = setup_logging();
 
     let args = Args::parse();
-    
+
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
     let input = input.trim();
