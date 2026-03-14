@@ -1,0 +1,22 @@
+# Rust workspace build output
+/target/
+
+# Downloaded installers and packages
+*.rpm
+*.deb
+*.AppImage
+
+# Local scratch/output files
+*.log
+*.tmp
+*.temp
+terminal.txt
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
