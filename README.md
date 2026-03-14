@@ -96,5 +96,8 @@ tail -f ~/.local/state/stt/logs/stt-server.log.*
 
 ## Docs
 
-- [GETTING_STARTED.md](GETTING_STARTED.md)
-- [FIXES_AND_IMPROVEMENTS.md](FIXES_AND_IMPROVEMENTS.md)
+- [Getting Started](docs/guides/GETTING_STARTED.md)
+- [Fixes and Improvements](docs/guides/FIXES_AND_IMPROVEMENTS.md)
+- [Architecture Notes](docs/design/ADVANCED_ARCHITECTURE_EXTENSIONS.md)
+- [Implementation Notes](docs/notes/IMPLEMENT_THIS.md)
+- [Next Steps](docs/notes/NEXT_IMPLEMENTATION_STEPS.md)
