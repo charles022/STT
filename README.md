@@ -2,9 +2,9 @@
 
 Local speech-to-text for Linux with:
 
-- `stt-server` for ASR over a Unix socket
+- `stt-server` for ASR over a Unix socket or TCP
 - `dictation-client` for microphone capture, cleanup, and text injection
-- `cleanup-layer` for post-processing
+- `cleanup-layer` for post-processing as a one-shot CLI or warm service
 - `dictation-bench` for benchmarks
 
 ## Current Supported Desktop Path
@@ -33,6 +33,14 @@ Microphone
   -> active application
 ```
 
+Warm service options:
+
+```text
+dictation-client
+  -> stt-server (Unix socket or TCP)
+  -> cleanup-layer (process, Unix socket, TCP, or SSH process)
+```
+
 ## Install
 
 Use the setup script on Fedora GNOME:
@@ -46,7 +54,7 @@ That script:
 - installs system dependencies
 - installs `voxtype`
 - installs the Rust binaries into `~/.cargo/bin`
-- installs `stt-server.service` and `stt-dictation-hotkey.service`
+- installs `stt-server.service`, `cleanup-layer.service`, and `stt-dictation-hotkey.service`
 - configures the GNOME `Ctrl+S` custom keybinding
 
 ## Manual Build
@@ -92,12 +100,46 @@ Useful logs:
 ```bash
 tail -f ~/.local/state/stt/logs/dictation-client.log.*
 tail -f ~/.local/state/stt/logs/stt-server.log.*
+tail -f ~/.local/state/stt/logs/cleanup-layer.log.*
+```
+
+Structured metrics:
+
+```bash
+tail -f ~/.local/state/stt/metrics/dictation-client.jsonl
+dictation-bench summary
+```
+
+Saved captures for identical-input replay:
+
+```bash
+ls ~/.local/state/stt/captures/
+dictation-bench replay --audio-file ~/.local/state/stt/captures/<capture>.wav
+```
+
+Warm cleanup service:
+
+```bash
+systemctl --user status cleanup-layer.service
+dictation-client --cleanup-socket /tmp/stt-cleanup.sock
+```
+
+Remote or forwarded comparisons:
+
+```bash
+dictation-client --stt-tcp-addr 127.0.0.1:7001
+dictation-client --cleanup-tcp-addr 127.0.0.1:7002
+dictation-client --cleanup-ssh-host chuck@7910
+dictation-bench cleanup --backend ollama --mode socket --socket /tmp/stt-cleanup.sock
+dictation-bench replay --audio-file ~/.local/state/stt/captures/<capture>.wav --cleanup-socket /tmp/stt-cleanup.sock --cleanup-ssh-host chuck@7910 --cleanup-tcp-addr 127.0.0.1:7002 --stt-tcp-addr 127.0.0.1:7001
+dictation-bench summary
 ```
 
 ## Docs
 
 - [Repository Layout](docs/REPO_LAYOUT.md)
 - [Getting Started](docs/guides/GETTING_STARTED.md)
+- [Timing Pipeline Handoff](docs/guides/TIMING_PIPELINE_HANDOFF.md)
 - [Fixes and Improvements](docs/guides/FIXES_AND_IMPROVEMENTS.md)
 - [Architecture Notes](docs/design/ADVANCED_ARCHITECTURE_EXTENSIONS.md)
 - [Implementation Notes](docs/notes/IMPLEMENT_THIS.md)

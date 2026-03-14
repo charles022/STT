@@ -96,10 +96,12 @@ echo "[6/7] Setting up Systemd user services..."
 mkdir -p ~/.config/systemd/user ~/.local/state/stt/logs
 
 cp config/stt-server.service ~/.config/systemd/user/stt-server.service
+cp config/cleanup-layer.service ~/.config/systemd/user/cleanup-layer.service
 cp config/stt-dictation-hotkey.service ~/.config/systemd/user/stt-dictation-hotkey.service
 
 systemctl --user daemon-reload
 systemctl --user enable --now stt-server.service
+systemctl --user enable --now cleanup-layer.service
 
 # --- 7. Configure GNOME Keyboard Shortcut ---
 echo "[7/7] Configuring GNOME Keyboard shortcut (Ctrl+s)..."
@@ -132,9 +134,10 @@ fi
 echo "========================================"
 echo " Remote Cleanup Note "
 echo "========================================"
-echo "To use remote LLM cleanup (recommended for performance), run:"
+echo "Remote LLM cleanup is optional and should be benchmarked against the local path."
+echo "To test remote cleanup, run:"
 echo "./scripts/deploy_remote_cleanup.sh chuck@7910"
-echo "This will copy the cleanup binary and prompts to your remote server."
+echo "Then start dictation-client with --cleanup-ssh-host chuck@7910 and compare timings in the client logs."
 echo "========================================"
 
 echo "========================================"

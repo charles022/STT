@@ -235,6 +235,7 @@ dependencies = [
  "clap",
  "regex",
  "serde",
+ "serde_json",
  "toml",
  "tracing",
  "tracing-appender",
@@ -371,6 +372,7 @@ dependencies = [
  "serde_json",
  "strsim",
  "tabled",
+ "wait-timeout",
 ]
 
 [[package]]
@@ -389,6 +391,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "wait-timeout",
 ]
 
 [[package]]
