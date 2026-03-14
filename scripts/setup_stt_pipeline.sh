@@ -130,6 +130,14 @@ else
 fi
 
 echo "========================================"
+echo " Remote Cleanup Note "
+echo "========================================"
+echo "To use remote LLM cleanup (recommended for performance), run:"
+echo "./scripts/deploy_remote_cleanup.sh chuck@7910"
+echo "This will copy the cleanup binary and prompts to your remote server."
+echo "========================================"
+
+echo "========================================"
 echo " Setup Complete! "
 echo "========================================"
 echo "Try dictating right now by pressing Ctrl+s, then pause briefly to stop."

@@ -33,6 +33,9 @@ struct Args {
 
     #[arg(long, default_value = "rule-based")]
     cleanup_backend: String,
+
+    #[arg(long)]
+    cleanup_ssh_host: Option<String>,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Debug)]
@@ -373,16 +376,26 @@ async fn run_asr_streaming(socket_path: &str, engine: &str, audio: &[u8]) -> Res
     Ok(res.text)
 }
 
-fn apply_cleanup(text: &str, backend: &str, profile: &str) -> Result<String> {
-    let mut child = Command::new("cleanup-layer")
-        .arg("--backend")
-        .arg(backend)
-        .arg("--profile")
-        .arg(profile)
+fn apply_cleanup(text: &str, backend: &str, profile: &str, ssh_host: Option<&str>) -> Result<String> {
+    let mut cmd = if let Some(host) = ssh_host {
+        let mut c = Command::new("ssh");
+        c.arg(host)
+            .arg(format!("cleanup-layer --backend {} --profile {}", backend, profile));
+        c
+    } else {
+        let mut c = Command::new("cleanup-layer");
+        c.arg("--backend")
+            .arg(backend)
+            .arg("--profile")
+            .arg(profile);
+        c
+    };
+
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .context("Failed to run cleanup-layer")?;
+        .context("Failed to run cleanup-layer (local or remote)")?;
 
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(text.as_bytes())?;
@@ -392,7 +405,8 @@ fn apply_cleanup(text: &str, backend: &str, profile: &str) -> Result<String> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
-        Err(anyhow::anyhow!("cleanup-layer failed"))
+        let error_msg = String::from_utf8_lossy(&output.stderr);
+        Err(anyhow::anyhow!("cleanup-layer failed: {}", error_msg))
     }
 }
 
@@ -496,8 +510,13 @@ async fn main() -> Result<()> {
     let asr_latency = asr_start.elapsed().as_millis();
 
     let cleanup_start = Instant::now();
-    let cleaned_text =
-        apply_cleanup(&asr_text, &args.cleanup_backend, &args.cleanup_profile).unwrap_or(asr_text);
+    let cleaned_text = apply_cleanup(
+        &asr_text,
+        &args.cleanup_backend,
+        &args.cleanup_profile,
+        args.cleanup_ssh_host.as_deref(),
+    )
+    .unwrap_or(asr_text);
     let cleanup_latency = cleanup_start.elapsed().as_millis();
 
     let inject_start = Instant::now();
