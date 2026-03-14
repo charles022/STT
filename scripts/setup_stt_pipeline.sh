@@ -1,6 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
+tmp_dir="$(mktemp -d)"
+cleanup() {
+    rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
+
 echo "========================================"
 echo " Offline Linux Dictation System Setup "
 echo "========================================"
@@ -15,9 +21,9 @@ RPM_URL="$(
   curl -s https://api.github.com/repos/peteonrails/voxtype/releases/latest \
   | jq -r '.assets[] | select(.name | endswith(".rpm")) | .browser_download_url'
 )"
-curl -LO "$RPM_URL"
-sudo dnf install -y ./$(basename "$RPM_URL")
-rm ./$(basename "$RPM_URL")
+rpm_path="$tmp_dir/$(basename "$RPM_URL")"
+curl -L "$RPM_URL" -o "$rpm_path"
+sudo dnf install -y "$rpm_path"
 
 echo "Downloading Voxtype AI models..."
 voxtype setup --download
